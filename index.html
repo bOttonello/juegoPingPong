@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ping Pong Basico</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #061833;
+      --panel: rgba(4, 14, 32, 0.64);
+      --text: #f6f8ff;
+      --muted: #b9c7dd;
+      --orange: #ff8a1f;
+      --white: #ffffff;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      background: var(--bg);
+    }
+
+    .hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 2;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      max-width: calc(100vw - 24px);
+      padding: 8px;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      backdrop-filter: blur(10px);
+    }
+
+    .hud span {
+      min-width: 104px;
+      padding: 8px 10px;
+      text-align: center;
+      white-space: nowrap;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 6px;
+    }
+
+    .hud strong {
+      color: var(--orange);
+    }
+
+    .trophy-stat {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .trophy-icon {
+      position: relative;
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      color: #ffd447;
+      border-bottom: 5px solid currentColor;
+      border-radius: 2px 2px 4px 4px;
+    }
+
+    .trophy-icon::before {
+      position: absolute;
+      left: 3px;
+      top: -5px;
+      width: 10px;
+      height: 10px;
+      content: "";
+      background: currentColor;
+      border-radius: 2px 2px 6px 6px;
+      box-shadow: -7px 2px 0 -3px currentColor, 7px 2px 0 -3px currentColor;
+    }
+
+    .trophy-icon::after {
+      position: absolute;
+      left: 4px;
+      top: 11px;
+      width: 8px;
+      height: 4px;
+      content: "";
+      background: currentColor;
+      border-radius: 1px;
+    }
+
+    .message {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      z-index: 3;
+      width: min(420px, calc(100vw - 32px));
+      padding: 20px;
+      color: var(--text);
+      text-align: center;
+      background: rgba(4, 14, 32, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 8px;
+      transform: translate(-50%, -50%);
+      backdrop-filter: blur(12px);
+    }
+
+    .message.trophy-ready {
+      top: auto;
+      bottom: 34px;
+      width: auto;
+      min-width: 190px;
+      padding: 12px;
+      transform: translateX(-50%);
+    }
+
+    .message[hidden] {
+      display: none;
+    }
+
+    .message h1 {
+      margin: 0 0 10px;
+      font-size: 24px;
+      line-height: 1.15;
+    }
+
+    .message p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .message-actions {
+      display: flex;
+      justify-content: center;
+      margin-top: 16px;
+    }
+
+    .message.trophy-ready h1,
+    .message.trophy-ready p,
+    .message.trophy-ready .message-actions {
+      margin: 0;
+    }
+
+    .message.trophy-ready h1,
+    .message.trophy-ready p {
+      display: none;
+    }
+
+    button {
+      min-width: 126px;
+      padding: 10px 16px;
+      color: #07152d;
+      font: 700 15px/1 Arial, Helvetica, sans-serif;
+      text-transform: lowercase;
+      cursor: pointer;
+      background: #ffd447;
+      border: 0;
+      border-radius: 7px;
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+    }
+
+    button:hover,
+    button:focus-visible {
+      background: #ffe277;
+      outline: 2px solid rgba(255, 255, 255, 0.72);
+      outline-offset: 2px;
+    }
+
+    button[hidden] {
+      display: none;
+    }
+
+    @media (max-width: 560px) {
+      .hud {
+        top: 10px;
+        gap: 6px;
+        padding: 6px;
+        font-size: 13px;
+      }
+
+      .hud span {
+        min-width: auto;
+        padding: 7px 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="hud" aria-live="polite">
+    <span>Puntos <strong id="score">0</strong></span>
+    <span>Record <strong id="record">0</strong></span>
+    <span>Velocidad <strong id="speed">x1.00</strong></span>
+    <span class="trophy-stat"><i class="trophy-icon" aria-hidden="true"></i> Trofeos <strong id="trophies">0</strong></span>
+  </div>
+
+  <canvas id="game" aria-label="Juego de ping pong basico"></canvas>
+
+  <section class="message" id="message">
+    <h1 id="message-title">Ping Pong Basico</h1>
+    <p id="message-text">Flechas izquierda y derecha para mover la paleta.</p>
+    <div class="message-actions">
+      <button id="play-again" type="button" hidden>play again</button>
+      <button id="keep-playing" type="button" hidden>keep playing</button>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const canvas = document.querySelector("#game");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.querySelector("#score");
+      const recordEl = document.querySelector("#record");
+      const speedEl = document.querySelector("#speed");
+      const trophiesEl = document.querySelector("#trophies");
+      const trophyStatIconEl = document.querySelector(".trophy-icon");
+      const messageEl = document.querySelector("#message");
+      const messageTitleEl = document.querySelector("#message-title");
+      const messageTextEl = document.querySelector("#message-text");
+      const playAgainButton = document.querySelector("#play-again");
+      const keepPlayingButton = document.querySelector("#keep-playing");
+
+      const keys = {
+        left: false,
+        right: false
+      };
+
+      const state = {
+        width: 0,
+        height: 0,
+        dpr: 1,
+        running: false,
+        screen: "ready",
+        score: 0,
+        record: loadRecord(),
+        trophies: loadTrophies(),
+        lastScore: 0,
+        hitCount: 0,
+        baseSpeed: 5.25,
+        speed: 5.25,
+        lastTime: 0,
+        autoStartId: 0,
+        player: {
+          x: 0,
+          y: 0,
+          width: 150,
+          height: 18,
+          moveSpeed: 500
+        },
+        cpu: {
+          x: 0,
+          y: 0,
+          width: 150,
+          height: 18,
+          moveSpeed: 330
+        },
+        ball: {
+          x: 0,
+          y: 0,
+          r: 11,
+          vx: 0,
+          vy: 0
+        },
+        trophyAnimation: {
+          active: false,
+          startedAt: 0,
+          collectStartedAt: 0,
+          particles: [],
+          fromX: 0,
+          fromY: 0,
+          toX: 0,
+          toY: 0
+        }
+      };
+
+      function loadRecord() {
+        try {
+          return Number(localStorage.getItem("ping-pong-basico-record")) || 0;
+        } catch (error) {
+          return 0;
+        }
+      }
+
+      function saveRecord(value) {
+        try {
+          localStorage.setItem("ping-pong-basico-record", String(value));
+        } catch (error) {
+          // The game still works if the browser blocks local storage.
+        }
+      }
+
+      function loadTrophies() {
+        try {
+          return Number(localStorage.getItem("ping-pong-basico-trophies")) || 0;
+        } catch (error) {
+          return 0;
+        }
+      }
+
+      function saveTrophies(value) {
+        try {
+          localStorage.setItem("ping-pong-basico-trophies", String(value));
+        } catch (error) {
+          // The counter is still shown for the current session.
+        }
+      }
+
+      function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function resize() {
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        state.width = window.innerWidth;
+        state.height = window.innerHeight;
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        layoutObjects();
+        render();
+      }
+
+      function layoutObjects() {
+        const paddleWidth = clamp(state.width * 0.16, 94, 152);
+        const paddleHeight = clamp(state.height * 0.024, 14, 20);
+        const player = state.player;
+        const cpu = state.cpu;
+
+        player.width = paddleWidth;
+        player.height = paddleHeight;
+        player.y = state.height * 0.76 - player.height / 2;
+        player.x = player.x || state.width / 2 - player.width / 2;
+        player.x = clamp(player.x, 14, state.width - player.width - 14);
+
+        cpu.width = paddleWidth;
+        cpu.height = paddleHeight;
+        cpu.y = state.height * 0.24 - cpu.height / 2;
+        cpu.x = cpu.x || state.width / 2 - cpu.width / 2;
+        cpu.x = clamp(cpu.x, 14, state.width - cpu.width - 14);
+
+        state.ball.r = clamp(Math.min(state.width, state.height) * 0.014, 8, 13);
+        if (!state.running) {
+          centerBall();
+        }
+      }
+
+      function centerBall() {
+        state.ball.x = state.width / 2;
+        state.ball.y = state.height / 2;
+      }
+
+      function updateHud() {
+        scoreEl.textContent = state.score;
+        recordEl.textContent = state.record;
+        speedEl.textContent = "x" + (state.speed / state.baseSpeed).toFixed(2);
+        trophiesEl.textContent = state.trophies;
+      }
+
+      function showMessage(title, text, action, variant) {
+        messageTitleEl.textContent = title;
+        messageTextEl.textContent = text;
+        messageEl.className = variant ? "message " + variant : "message";
+        playAgainButton.hidden = action !== "play-again";
+        keepPlayingButton.hidden = action !== "keep-playing";
+        messageEl.hidden = false;
+      }
+
+      function hideMessage() {
+        messageEl.hidden = true;
+        playAgainButton.hidden = true;
+        keepPlayingButton.hidden = true;
+        messageEl.className = "message";
+      }
+
+      function startRound() {
+        clearTimeout(state.autoStartId);
+        state.running = true;
+        state.screen = "playing";
+        state.trophyAnimation.active = false;
+        hideMessage();
+        centerBall();
+        serveBall(true);
+        state.lastTime = performance.now();
+      }
+
+      function serveBall(towardPlayer) {
+        const horizontal = (Math.random() * 2 - 1) * 0.46;
+        const vertical = towardPlayer ? 1 : -1;
+        setBallVelocity(horizontal, vertical);
+      }
+
+      function setBallVelocity(xDirection, yDirection) {
+        const length = Math.hypot(xDirection, yDirection) || 1;
+        state.ball.vx = (xDirection / length) * state.speed;
+        state.ball.vy = (yDirection / length) * state.speed;
+      }
+
+      function increaseSpeed() {
+        state.hitCount += 1;
+        state.speed = Math.min(state.baseSpeed + state.hitCount * 0.22, 13);
+      }
+
+      function resetScoreState() {
+        state.score = 0;
+        state.hitCount = 0;
+        state.speed = state.baseSpeed;
+      }
+
+      function userLost() {
+        state.running = false;
+        state.screen = "lost";
+        state.lastScore = state.score;
+        state.record = Math.max(state.record, state.score);
+        saveRecord(state.record);
+        resetScoreState();
+        updateHud();
+        showMessage(
+          "YOU LOSE",
+          "Puntos logrados: " + state.lastScore,
+          "play-again"
+        );
+      }
+
+      function systemLost() {
+        state.running = false;
+        state.screen = "trophy";
+        keys.left = false;
+        keys.right = false;
+        startTrophyAnimation();
+        hideMessage();
+      }
+
+      function update(deltaSeconds) {
+        if (state.screen === "trophy") {
+          updateTrophyAnimation();
+          return;
+        }
+
+        if (state.screen === "collecting") {
+          updateTrophyCollection();
+          return;
+        }
+
+        if (state.screen !== "playing") {
+          return;
+        }
+
+        movePlayer(deltaSeconds);
+        moveCpu(deltaSeconds);
+
+        const ball = state.ball;
+        ball.x += ball.vx * deltaSeconds * 60;
+        ball.y += ball.vy * deltaSeconds * 60;
+
+        if (ball.x - ball.r <= 0) {
+          ball.x = ball.r;
+          ball.vx = Math.abs(ball.vx);
+        } else if (ball.x + ball.r >= state.width) {
+          ball.x = state.width - ball.r;
+          ball.vx = -Math.abs(ball.vx);
+        }
+
+        if (ball.vy > 0 && circleHitsRect(ball, state.player)) {
+          reboundFromPaddle(state.player, -1);
+          state.score += 1;
+          increaseSpeed();
+          keepBallSpeed();
+          updateHud();
+        } else if (ball.vy < 0 && circleHitsRect(ball, state.cpu)) {
+          reboundFromPaddle(state.cpu, 1);
+          keepBallSpeed();
+        }
+
+        if (ball.y - ball.r > state.height) {
+          userLost();
+        } else if (ball.y + ball.r < 0) {
+          systemLost();
+        }
+      }
+
+      function movePlayer(deltaSeconds) {
+        const player = state.player;
+        const direction = Number(keys.right) - Number(keys.left);
+        player.x += direction * player.moveSpeed * deltaSeconds;
+        player.x = clamp(player.x, 14, state.width - player.width - 14);
+      }
+
+      function moveCpu(deltaSeconds) {
+        const cpu = state.cpu;
+        const target = state.ball.vy < 0 ? state.ball.x - cpu.width / 2 : state.width / 2 - cpu.width / 2;
+        const maxStep = (cpu.moveSpeed + state.hitCount * 7) * deltaSeconds;
+        cpu.x += clamp(target - cpu.x, -maxStep, maxStep);
+        cpu.x = clamp(cpu.x, 14, state.width - cpu.width - 14);
+      }
+
+      function circleHitsRect(ball, rect) {
+        const nearestX = clamp(ball.x, rect.x, rect.x + rect.width);
+        const nearestY = clamp(ball.y, rect.y, rect.y + rect.height);
+        const dx = ball.x - nearestX;
+        const dy = ball.y - nearestY;
+        return dx * dx + dy * dy <= ball.r * ball.r;
+      }
+
+      function reboundFromPaddle(paddle, verticalDirection) {
+        const ball = state.ball;
+        const centerX = paddle.x + paddle.width / 2;
+        const impact = clamp((ball.x - centerX) / (paddle.width / 2 + ball.r), -1, 1);
+        const maxAngle = Math.PI * 0.38;
+        const angle = verticalDirection < 0
+          ? -Math.PI / 2 + impact * maxAngle
+          : Math.PI / 2 - impact * maxAngle;
+
+        ball.vx = Math.cos(angle) * state.speed;
+        ball.vy = Math.sin(angle) * state.speed;
+        if (verticalDirection < 0) {
+          ball.y = paddle.y - ball.r - 0.5;
+        } else {
+          ball.y = paddle.y + paddle.height + ball.r + 0.5;
+        }
+      }
+
+      function keepBallSpeed() {
+        const ball = state.ball;
+        const length = Math.hypot(ball.vx, ball.vy) || 1;
+        ball.vx = (ball.vx / length) * state.speed;
+        ball.vy = (ball.vy / length) * state.speed;
+      }
+
+      function startTrophyAnimation() {
+        const animation = state.trophyAnimation;
+        animation.active = true;
+        animation.startedAt = performance.now();
+        animation.collectStartedAt = 0;
+        animation.fromX = state.width / 2;
+        animation.fromY = state.height / 2;
+        animation.toX = state.width / 2;
+        animation.toY = state.height / 2;
+        animation.particles = createParticles(state.width / 2, state.height / 2);
+      }
+
+      function createParticles(x, y) {
+        const particles = [];
+        const colors = ["#fff176", "#ffd447", "#ffbe2e", "#ffe88a"];
+
+        for (let index = 0; index < 58; index += 1) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 72 + Math.random() * 220;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            radius: 2 + Math.random() * 4,
+            color: colors[index % colors.length]
+          });
+        }
+
+        return particles;
+      }
+
+      function updateTrophyAnimation() {
+        const elapsed = performance.now() - state.trophyAnimation.startedAt;
+        if (elapsed >= 1650) {
+          state.screen = "trophy-ready";
+          showMessage("", "", "keep-playing", "trophy-ready");
+        }
+      }
+
+      function collectTrophy() {
+        if (state.screen !== "trophy-ready") {
+          return;
+        }
+
+        const target = getTrophyStatTarget();
+        const animation = state.trophyAnimation;
+        animation.collectStartedAt = performance.now();
+        animation.fromX = state.width / 2;
+        animation.fromY = state.height / 2;
+        animation.toX = target.x;
+        animation.toY = target.y;
+        state.screen = "collecting";
+        hideMessage();
+      }
+
+      function getTrophyStatTarget() {
+        const rect = trophyStatIconEl.getBoundingClientRect();
+        if (rect.width && rect.height) {
+          return {
+            x: rect.left + rect.width / 2,
+            y: rect.top + rect.height / 2
+          };
+        }
+
+        return { x: 40, y: 32 };
+      }
+
+      function updateTrophyCollection() {
+        const animation = state.trophyAnimation;
+        const progress = clamp((performance.now() - animation.collectStartedAt) / 720, 0, 1);
+
+        if (progress >= 1) {
+          state.trophies += 1;
+          saveTrophies(state.trophies);
+          updateHud();
+          animation.active = false;
+          startRound();
+        }
+      }
+
+      function render() {
+        ctx.clearRect(0, 0, state.width, state.height);
+        drawBackground();
+        drawMidline();
+        drawPaddle(state.cpu);
+        drawPaddle(state.player);
+        if (state.screen !== "trophy" && state.screen !== "trophy-ready" && state.screen !== "collecting") {
+          drawBall();
+        }
+        drawTrophyAnimation();
+      }
+
+      function drawBackground() {
+        ctx.fillStyle = "#061833";
+        ctx.fillRect(0, 0, state.width, state.height);
+      }
+
+      function drawMidline() {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 12]);
+        ctx.beginPath();
+        ctx.moveTo(22, state.height / 2);
+        ctx.lineTo(state.width - 22, state.height / 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawPaddle(paddle) {
+        ctx.fillStyle = "#ffffff";
+        roundedRect(paddle.x, paddle.y, paddle.width, paddle.height, Math.min(8, paddle.width / 2));
+        ctx.fill();
+      }
+
+      function drawBall() {
+        const ball = state.ball;
+        ctx.save();
+        ctx.shadowColor = "rgba(255, 138, 31, 0.62)";
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = "#ff8a1f";
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawTrophyAnimation() {
+        const animation = state.trophyAnimation;
+        if (!animation.active) {
+          return;
+        }
+
+        if (state.screen === "collecting") {
+          const progress = easeOutCubic(clamp((performance.now() - animation.collectStartedAt) / 720, 0, 1));
+          const x = animation.fromX + (animation.toX - animation.fromX) * progress;
+          const y = animation.fromY + (animation.toY - animation.fromY) * progress;
+          const scale = 1.15 - progress * 0.85;
+          drawTrophy(x, y, scale, 1);
+          return;
+        }
+
+        const elapsed = performance.now() - animation.startedAt;
+        const centerX = state.width / 2;
+        const centerY = state.height / 2;
+
+        if (elapsed < 340) {
+          const progress = elapsed / 340;
+          drawYellowOrb(centerX, centerY, 15 + progress * 34, 1 - progress * 0.25);
+        }
+
+        const particleProgress = clamp((elapsed - 180) / 820, 0, 1);
+        if (particleProgress > 0 && particleProgress < 1) {
+          drawParticles(animation.particles, particleProgress);
+        }
+
+        const trophyProgress = clamp((elapsed - 720) / 560, 0, 1);
+        if (trophyProgress > 0 || state.screen === "trophy-ready") {
+          drawTrophy(centerX, centerY, 0.75 + easeOutCubic(trophyProgress) * 0.4, trophyProgress || 1);
+        }
+      }
+
+      function drawYellowOrb(x, y, radius, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.shadowColor = "rgba(255, 228, 80, 0.84)";
+        ctx.shadowBlur = 34;
+        ctx.fillStyle = "#ffd447";
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawParticles(particles, progress) {
+        ctx.save();
+        ctx.globalAlpha = 1 - progress;
+        for (const particle of particles) {
+          const x = particle.x + particle.vx * progress;
+          const y = particle.y + particle.vy * progress + 70 * progress * progress;
+          ctx.fillStyle = particle.color;
+          ctx.beginPath();
+          ctx.arc(x, y, particle.radius * (1 - progress * 0.35), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawTrophy(x, y, scale, alpha) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = alpha;
+        ctx.shadowColor = "rgba(255, 213, 71, 0.66)";
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = "#ffd447";
+        ctx.strokeStyle = "#ffe88a";
+        ctx.lineWidth = 5;
+
+        ctx.beginPath();
+        ctx.moveTo(-46, -54);
+        ctx.quadraticCurveTo(-40, 12, -16, 30);
+        ctx.lineTo(16, 30);
+        ctx.quadraticCurveTo(40, 12, 46, -54);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(-43, -36);
+        ctx.quadraticCurveTo(-79, -24, -58, 10);
+        ctx.quadraticCurveTo(-49, 22, -24, 18);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(43, -36);
+        ctx.quadraticCurveTo(79, -24, 58, 10);
+        ctx.quadraticCurveTo(49, 22, 24, 18);
+        ctx.stroke();
+
+        ctx.fillStyle = "#f3b728";
+        roundedRect(-12, 30, 24, 35, 5);
+        ctx.fill();
+        roundedRect(-36, 63, 72, 15, 5);
+        ctx.fill();
+        roundedRect(-50, 78, 100, 16, 5);
+        ctx.fill();
+
+        ctx.fillStyle = "#fff4a8";
+        ctx.beginPath();
+        ctx.arc(0, -17, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#d99313";
+        roundedRect(-6, -36, 12, 38, 5);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function easeOutCubic(value) {
+        return 1 - Math.pow(1 - value, 3);
+      }
+
+      function roundedRect(x, y, width, height, radius) {
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + width, y, x + width, y + height, radius);
+        ctx.arcTo(x + width, y + height, x, y + height, radius);
+        ctx.arcTo(x, y + height, x, y, radius);
+        ctx.arcTo(x, y, x + width, y, radius);
+        ctx.closePath();
+      }
+
+      function loop(currentTime) {
+        const deltaSeconds = Math.min((currentTime - state.lastTime) / 1000 || 0, 0.033);
+        state.lastTime = currentTime;
+        update(deltaSeconds);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      function handleKeyDown(event) {
+        if (event.key === "ArrowLeft") {
+          keys.left = true;
+          event.preventDefault();
+          if (state.screen === "ready") startRound();
+        } else if (event.key === "ArrowRight") {
+          keys.right = true;
+          event.preventDefault();
+          if (state.screen === "ready") startRound();
+        } else if (event.code === "Space" || event.key === "Enter") {
+          event.preventDefault();
+          if (state.screen === "ready" || state.screen === "lost") {
+            startRound();
+          } else if (state.screen === "trophy-ready") {
+            collectTrophy();
+          }
+        }
+      }
+
+      function handleKeyUp(event) {
+        if (event.key === "ArrowLeft") {
+          keys.left = false;
+          event.preventDefault();
+        } else if (event.key === "ArrowRight") {
+          keys.right = false;
+          event.preventDefault();
+        }
+      }
+
+      window.addEventListener("resize", resize);
+      window.addEventListener("keydown", handleKeyDown);
+      window.addEventListener("keyup", handleKeyUp);
+      window.addEventListener("blur", () => {
+        keys.left = false;
+        keys.right = false;
+      });
+      playAgainButton.addEventListener("click", startRound);
+      keepPlayingButton.addEventListener("click", collectTrophy);
+
+      resize();
+      updateHud();
+      state.autoStartId = setTimeout(startRound, 900);
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
